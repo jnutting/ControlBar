@@ -131,39 +131,66 @@ extension ControlBar {
         let maximumX = max(minimumX, containerSize.width - edgeInsets.trailing - controlSize.width)
         let minimumY = edgeInsets.top
         let maximumY = max(minimumY, containerSize.height - edgeInsets.bottom - controlSize.height)
-        var origin = CGPoint(
+        let origin = CGPoint(
             x: position.horizontalLocation == .leading ? minimumX : maximumX,
             y: position.verticalLocation == .top ? minimumY : maximumY
         )
         let controlFrame = CGRect(origin: origin, size: controlSize)
         let intersectingRegions = reservedRegionFrames.filter(controlFrame.intersects)
 
-        switch position.orientation {
-        case .horizontal:
-            switch position.horizontalLocation {
-            case .leading:
-                if let regionEnd = intersectingRegions.map(\.maxX).max() {
-                    origin.x = min(max(origin.x, regionEnd), maximumX)
-                }
-            case .trailing:
-                if let regionStart = intersectingRegions.map(\.minX).min() {
-                    origin.x = max(min(origin.x, regionStart - controlSize.width), minimumX)
-                }
-            }
-        case .vertical:
-            switch position.verticalLocation {
-            case .top:
-                if let regionEnd = intersectingRegions.map(\.maxY).max() {
-                    origin.y = min(max(origin.y, regionEnd), maximumY)
-                }
-            case .bottom:
-                if let regionStart = intersectingRegions.map(\.minY).min() {
-                    origin.y = max(min(origin.y, regionStart - controlSize.height), minimumY)
-                }
-            }
+        guard !intersectingRegions.isEmpty else { return origin }
+
+        // Moves the bar past the intersecting regions along the x axis, toward
+        // the opposite side of the container from its horizontal location.
+        let shiftedX: CGFloat = switch position.horizontalLocation {
+        case .leading:
+            max(origin.x, intersectingRegions.map(\.maxX).max() ?? origin.x)
+        case .trailing:
+            min(origin.x, (intersectingRegions.map(\.minX).min() ?? origin.x + controlSize.width) - controlSize.width)
         }
 
-        return origin
+        // Moves the bar past the intersecting regions along the y axis, toward
+        // the opposite side of the container from its vertical location.
+        let shiftedY: CGFloat = switch position.verticalLocation {
+        case .top:
+            max(origin.y, intersectingRegions.map(\.maxY).max() ?? origin.y)
+        case .bottom:
+            min(origin.y, (intersectingRegions.map(\.minY).min() ?? origin.y + controlSize.height) - controlSize.height)
+        }
+
+        let alongAxis: CGPoint
+        let acrossAxis: CGPoint
+        switch position.orientation {
+        case .horizontal:
+            alongAxis = CGPoint(x: shiftedX, y: origin.y)
+            acrossAxis = CGPoint(x: origin.x, y: shiftedY)
+        case .vertical:
+            alongAxis = CGPoint(x: origin.x, y: shiftedY)
+            acrossAxis = CGPoint(x: shiftedX, y: origin.y)
+        }
+
+        // Sliding along the bar's own axis keeps it flush with its edge, which suits
+        // small corner cutouts. A region that spans the edge (such as a full-width
+        // status bar strip) can't be cleared that way: clamping the slide would
+        // push the bar into the opposite corner. In that case, move the bar away
+        // from the edge instead.
+        func isInBounds(_ point: CGPoint) -> Bool {
+            point.x >= minimumX && point.x <= maximumX
+            && point.y >= minimumY && point.y <= maximumY
+        }
+
+        if isInBounds(alongAxis) {
+            return alongAxis
+        }
+        if isInBounds(acrossAxis) {
+            return acrossAxis
+        }
+
+        // Neither candidate fits; keep the bar at its edge, clamped away from the region.
+        return CGPoint(
+            x: min(max(acrossAxis.x, minimumX), maximumX),
+            y: min(max(acrossAxis.y, minimumY), maximumY)
+        )
     }
 
     static func reservedRegionFrames(from geometry: GeometryProxy) -> [CGRect] {

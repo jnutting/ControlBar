@@ -59,4 +59,26 @@ struct ControlBarPlacementTests {
 
         #expect(origin == CGPoint(x: 16, y: 16))
     }
+
+    /// A reserved region spanning the whole top edge (e.g. a status bar strip)
+    /// can't be cleared by sliding along the edge, so the bar must move down
+    /// rather than being clamped into the opposite corner.
+    @Test(arguments: [
+        (ControlBar.Position.topEdgeLeading, CGPoint(x: 16, y: 32)),
+        (ControlBar.Position.topEdgeTrailing, CGPoint(x: 274, y: 32)),
+    ])
+    func horizontalBarMovesAwayFromAFullWidthEdgeRegion(
+        position: ControlBar.Position,
+        expectedOrigin: CGPoint
+    ) {
+        let origin = ControlBar.controlOrigin(
+            for: position,
+            controlSize: controlSize,
+            containerSize: containerSize,
+            edgeInsets: EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16),
+            reservedRegionFrames: [CGRect(x: 0, y: 0, width: containerSize.width, height: 32)]
+        )
+
+        #expect(origin == expectedOrigin)
+    }
 }
