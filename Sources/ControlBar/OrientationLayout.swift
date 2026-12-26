@@ -93,14 +93,10 @@ struct OrientationLayout: Layout {
             return LayoutMetrics(layoutSize: .zero, controlBounds: .zero, controlFrames: [])
         }
 
-        let horizontalHeight = sizes.map(\.height).max() ?? 0
-        let verticalWidth = sizes.map(\.width).max() ?? 0
-        let horizontalWidth = sizes.reduce(0) { $0 + $1.width }
-        + spacing * CGFloat(max(sizes.count - 1, 0))
-        let verticalHeight = sizes.reduce(0) { $0 + $1.height }
-        + spacing * CGFloat(max(sizes.count - 1, 0))
-        let horizontalSize = CGSize(width: horizontalWidth, height: horizontalHeight)
-        let verticalSize = CGSize(width: verticalWidth, height: verticalHeight)
+        let horizontalSize = Self.arrangedSize(of: sizes, spacing: spacing, orientation: .horizontal)
+        let verticalSize = Self.arrangedSize(of: sizes, spacing: spacing, orientation: .vertical)
+        let horizontalHeight = horizontalSize.height
+        let verticalWidth = verticalSize.width
         let layoutSize = CGSize(
             width: horizontalSize.width + (verticalSize.width - horizontalSize.width) * verticalProgress,
             height: horizontalSize.height + (verticalSize.height - horizontalSize.height) * verticalProgress
@@ -158,6 +154,27 @@ struct OrientationLayout: Layout {
             controlBounds: controlBounds,
             controlFrames: frames
         )
+    }
+
+    /// The size of items arranged in a single line in the given orientation, at rest.
+    static func arrangedSize(
+        of sizes: [CGSize],
+        spacing: CGFloat,
+        orientation: ControlBar.Position.Orientation
+    ) -> CGSize {
+        let totalSpacing = spacing * CGFloat(max(sizes.count - 1, 0))
+        switch orientation {
+        case .horizontal:
+            return CGSize(
+                width: sizes.reduce(0) { $0 + $1.width } + totalSpacing,
+                height: sizes.map(\.height).max() ?? 0
+            )
+        case .vertical:
+            return CGSize(
+                width: sizes.map(\.width).max() ?? 0,
+                height: sizes.reduce(0) { $0 + $1.height } + totalSpacing
+            )
+        }
     }
 
     private func horizontalOffsets(

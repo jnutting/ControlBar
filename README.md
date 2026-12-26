@@ -149,6 +149,8 @@ itemOrder: ControlBar.itemOrder(
 
 If you want the bar to be fixed in its starting position, use `draggable: false`.
 
+While the bar is being dragged, a translucent shadow of the bar shows where it will land when released, sliding to each new position as the drag crosses into a different area. To hide it, use `showsDropTargetShadow: false`.
+
 Provide a `barFrame:` binding to observe the bar's frame in the global coordinate space:
 
 ```swift

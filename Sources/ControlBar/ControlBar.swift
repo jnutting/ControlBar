@@ -14,6 +14,7 @@ public struct ControlBar: View {
     let spacing: CGFloat
     let minimumEdgeInsets: EdgeInsets
     let draggable: Bool
+    let showsDropTargetShadow: Bool
     let itemOrder: (Position) -> ItemOrder
     let barFrameBinding: Binding<CGRect?>?
 
@@ -30,6 +31,10 @@ public struct ControlBar: View {
     @State var dragExclusionFrames: [String: CGRect] = [:]
     @State var dragStartedInExclusion: Bool?
     @State var systemSafeAreaInsets = EdgeInsets()
+    @State var itemSizes: [String: CGSize] = [:]
+    /// The position where the bar would land if the current drag ended now.
+    /// Updated with animation so the drop-target shadow glides between positions.
+    @State var dropTargetPosition: Position?
 
     /// Creates a control bar whose edge position is owned by the caller.
     ///
@@ -39,6 +44,7 @@ public struct ControlBar: View {
     ///   - spacing: The distance between adjacent controls.
     ///   - minimumEdgeInsets: The minimum clearance to preserve between the bar and its container edges.
     ///   - draggable: Whether people can drag the bar to a different edge position.
+    ///   - showsDropTargetShadow: Whether to show a shadow of the bar at the position it will move to when a drag ends.
     ///   - itemOrder: A function that determines the visual ordering of controls at each position.
     ///   - barFrame: An optional binding that receives the control group's frame in the global coordinate space.
     public init(
@@ -52,6 +58,7 @@ public struct ControlBar: View {
             trailing: 16
         ),
         draggable: Bool = true,
+        showsDropTargetShadow: Bool = true,
         itemOrder: @escaping (Position) -> ItemOrder = { _ in .normal },
         barFrame: Binding<CGRect?>? = nil
     ) {
@@ -60,6 +67,7 @@ public struct ControlBar: View {
         self.spacing = spacing
         self.minimumEdgeInsets = minimumEdgeInsets
         self.draggable = draggable
+        self.showsDropTargetShadow = showsDropTargetShadow
         self.itemOrder = itemOrder
         self.barFrameBinding = barFrame
         _internalPosition = State(initialValue: position.wrappedValue)
@@ -73,6 +81,7 @@ public struct ControlBar: View {
     ///   - spacing: The distance between adjacent controls.
     ///   - minimumEdgeInsets: The minimum clearance to preserve between the bar and its container edges.
     ///   - draggable: Whether people can drag the bar to a different edge position.
+    ///   - showsDropTargetShadow: Whether to show a shadow of the bar at the position it will move to when a drag ends.
     ///   - itemOrder: A function that determines the visual ordering of controls at each position.
     ///   - barFrame: An optional binding that receives the control group's frame in the global coordinate space.
     public init(
@@ -86,6 +95,7 @@ public struct ControlBar: View {
             trailing: 16
         ),
         draggable: Bool = true,
+        showsDropTargetShadow: Bool = true,
         itemOrder: @escaping (Position) -> ItemOrder = { _ in .normal },
         barFrame: Binding<CGRect?>? = nil
     ) {
@@ -94,6 +104,7 @@ public struct ControlBar: View {
         self.spacing = spacing
         self.minimumEdgeInsets = minimumEdgeInsets
         self.draggable = draggable
+        self.showsDropTargetShadow = showsDropTargetShadow
         self.itemOrder = itemOrder
         self.barFrameBinding = barFrame
         _internalPosition = State(initialValue: position)
@@ -123,53 +134,108 @@ public struct ControlBar: View {
             ? systemSafeAreaInsets.max(minimumEdgeInsets)
             : minimumEdgeInsets
 
-            ControlBarPlacementLayout(
-                position: position,
-                offset: offset,
-                dragStartOrigin: dragStartOrigin,
-                edgeInsets: edgeInsets,
-                reservedRegionFrames: reservedRegionFrames
-            ) {
-                ControlBarContent(
-                    items: items,
-                    spacing: spacing,
-                    orientation: dragOrientation ?? position.orientation,
-                    itemOrder: layoutItemOrder,
-                    dragAnchor: dragAnchor,
-                    dragStartOrientation: dragStartOrientation ?? position.orientation,
-                    dragTransitionStartOrientation: dragTransitionStartOrientation ?? position.orientation,
-                    dragStartItemOrder: dragStartItemOrder ?? itemOrder(position),
-                    dragExclusionFrames: $dragExclusionFrames
-                )
-                .onGeometryChange(for: CGSize.self) { proxy in
-                    proxy.size
-                } action: { newSize in
-                    controlSize = newSize
-                }
-                .onGeometryChange(for: CGRect.self, of: { proxy in
-                    proxy.frame(in: .global)
-                }) { newFrame in
-                    barFrameBinding?.wrappedValue = newFrame
-                }
-                .dynamicTypeSize(.large)
-                .modifier(
-                    ConditionalDragGestureModifier(
-                        isEnabled: draggable,
-                        gesture: dragGesture(
-                            containerSize: geometry.size,
-                            edgeInsets: edgeInsets,
-                            reservedRegionFrames: reservedRegionFrames
-                        )
+            ZStack(alignment: .topLeading) {
+                if showsDropTargetShadow, let dropTargetPosition {
+                    dropTargetShadow(
+                        for: dropTargetPosition,
+                        containerSize: geometry.size,
+                        edgeInsets: edgeInsets,
+                        reservedRegionFrames: reservedRegionFrames
                     )
+                }
+
+                controlBarPlacement(
+                    geometry: geometry,
+                    edgeInsets: edgeInsets,
+                    reservedRegionFrames: reservedRegionFrames
                 )
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .coordinateSpace(.named("controlsContainer"))
         }
         .background {
             SystemSafeAreaInsetsReader(insets: $systemSafeAreaInsets)
         }
         .ignoresSafeArea()
+    }
+
+    private func controlBarPlacement(
+        geometry: GeometryProxy,
+        edgeInsets: EdgeInsets,
+        reservedRegionFrames: [CGRect]
+    ) -> some View {
+        ControlBarPlacementLayout(
+            position: position,
+            offset: offset,
+            dragStartOrigin: dragStartOrigin,
+            edgeInsets: edgeInsets,
+            reservedRegionFrames: reservedRegionFrames
+        ) {
+            ControlBarContent(
+                items: items,
+                spacing: spacing,
+                orientation: dragOrientation ?? position.orientation,
+                itemOrder: layoutItemOrder,
+                dragAnchor: dragAnchor,
+                dragStartOrientation: dragStartOrientation ?? position.orientation,
+                dragTransitionStartOrientation: dragTransitionStartOrientation ?? position.orientation,
+                dragStartItemOrder: dragStartItemOrder ?? itemOrder(position),
+                dragExclusionFrames: $dragExclusionFrames,
+                itemSizes: $itemSizes
+            )
+            .onGeometryChange(for: CGSize.self) { proxy in
+                proxy.size
+            } action: { newSize in
+                controlSize = newSize
+            }
+            .onGeometryChange(for: CGRect.self, of: { proxy in
+                proxy.frame(in: .global)
+            }) { newFrame in
+                barFrameBinding?.wrappedValue = newFrame
+            }
+            .dynamicTypeSize(.large)
+            .modifier(
+                ConditionalDragGestureModifier(
+                    isEnabled: draggable,
+                    gesture: dragGesture(
+                        containerSize: geometry.size,
+                        edgeInsets: edgeInsets,
+                        reservedRegionFrames: reservedRegionFrames
+                    )
+                )
+            )
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .coordinateSpace(.named("controlsContainer"))
+    }
+
+    /// A translucent outline of the bar, drawn where the bar will land if the current drag ends.
+    private func dropTargetShadow(
+        for targetPosition: Position,
+        containerSize: CGSize,
+        edgeInsets: EdgeInsets,
+        reservedRegionFrames: [CGRect]
+    ) -> some View {
+        let size = dropTargetSize(for: targetPosition.orientation)
+        let origin = Self.controlOrigin(
+            for: targetPosition,
+            controlSize: size,
+            containerSize: containerSize,
+            edgeInsets: edgeInsets,
+            reservedRegionFrames: reservedRegionFrames
+        )
+
+        return Capsule()
+            .fill(Color.primary.opacity(0.3))
+            .overlay {
+                Capsule()
+                    .strokeBorder(Color.primary.opacity(0.5), lineWidth: 1)
+            }
+            .padding(ControlBarContent.contentPadding)
+            .frame(width: size.width, height: size.height)
+            .position(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .transition(.opacity)
     }
 
 }

@@ -17,7 +17,11 @@ struct ControlBarContent: View {
     let dragTransitionStartOrientation: ControlBar.Position.Orientation
     let dragStartItemOrder: ControlBar.ItemOrder
     @Binding var dragExclusionFrames: [String: CGRect]
+    @Binding var itemSizes: [String: CGSize]
     @Namespace private var namespace
+
+    /// The padding between the item layout and the outer edge of the content.
+    static let contentPadding: CGFloat = 4
 
     var body: some View {
         GlassEffectContainer(spacing: spacing) {
@@ -34,7 +38,7 @@ struct ControlBarContent: View {
                 controlBacking
                 controls
             }
-            .padding(4)
+            .padding(Self.contentPadding)
             .glassEffectUnion(id: "controls", namespace: namespace)
         }
         .contentShape(Rectangle())
@@ -57,6 +61,13 @@ struct ControlBarContent: View {
         ForEach(items) { item in
             item.makeContent()
                 .controlBarButtonAppearance()
+                // Items are placed at their ideal size, so this records the size
+                // each one contributes to the bar in either orientation.
+                .onGeometryChange(for: CGSize.self) { proxy in
+                    proxy.size
+                } action: { newSize in
+                    itemSizes[item.id] = newSize
+                }
                 .glassEffectID(item.id, in: namespace)
                 .glassEffectTransition(.matchedGeometry)
                 .excludesFromGroupDrag(

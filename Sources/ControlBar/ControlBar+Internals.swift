@@ -41,6 +41,9 @@ extension ControlBar {
                     dragTransitionStartOrientation = position.orientation
                     dragStartItemOrder = itemOrder(position)
                     dragTargetItemOrder = itemOrder(position)
+                    withAnimation(.easeOut(duration: 0.15)) {
+                        dropTargetPosition = position
+                    }
                 }
 
                 guard dragStartedInExclusion == false else { return }
@@ -69,6 +72,12 @@ extension ControlBar {
 
                 if proposedPosition != position {
                     setPosition(proposedPosition)
+                }
+
+                if proposedPosition != dropTargetPosition {
+                    withAnimation(.smooth(duration: 0.3)) {
+                        dropTargetPosition = proposedPosition
+                    }
                 }
             }
             .onEnded { gesture in
@@ -115,9 +124,31 @@ extension ControlBar {
                     dragTargetItemOrder = nil
                     dragStartOrigin = nil
                     dragStartedInExclusion = nil
+                    dropTargetPosition = nil
                     offset = .zero
                 }
             }
+    }
+
+    /// The size the bar will have when it comes to rest in the given orientation.
+    ///
+    /// During a drag, `controlSize` reflects the bar's in-flight orientation
+    /// animation, so this instead derives the resting size from the measured
+    /// item sizes, falling back to `controlSize` until every item is measured.
+    func dropTargetSize(for orientation: Position.Orientation) -> CGSize {
+        let sizes = items.compactMap { itemSizes[$0.id] }
+        guard !sizes.isEmpty, sizes.count == items.count else { return controlSize }
+
+        let arrangedSize = OrientationLayout.arrangedSize(
+            of: sizes,
+            spacing: spacing,
+            orientation: orientation
+        )
+        let padding = ControlBarContent.contentPadding * 2
+        return CGSize(
+            width: arrangedSize.width + padding,
+            height: arrangedSize.height + padding
+        )
     }
 
     nonisolated static func controlOrigin(
