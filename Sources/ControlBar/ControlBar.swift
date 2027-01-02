@@ -223,12 +223,7 @@ public struct ControlBar: View {
             reservedRegionFrames: reservedRegionFrames
         )
 
-        return Capsule()
-            .fill(Color.primary.opacity(0.3))
-            .overlay {
-                Capsule()
-                    .strokeBorder(Color.primary.opacity(0.5), lineWidth: 1)
-            }
+        return DropTargetShadowShape()
             .padding(ControlBarContent.contentPadding)
             .frame(width: size.width, height: size.height)
             .position(x: origin.x + size.width / 2, y: origin.y + size.height / 2)
@@ -238,6 +233,19 @@ public struct ControlBar: View {
             .transition(.opacity)
     }
 
+}
+
+/// The drop-target capsule. The fill and stroke are fixed opposite extremes, independent of the
+/// color scheme, so at least one of them contrasts with whatever content lies underneath.
+private struct DropTargetShadowShape: View {
+    var body: some View {
+        Capsule()
+            .fill(Color.black.opacity(0.3))
+            .overlay {
+                Capsule()
+                    .strokeBorder(Color.white.opacity(0.8), lineWidth: 1.5)
+            }
+    }
 }
 
 private struct ConditionalDragGestureModifier<Drag: Gesture>: ViewModifier {
@@ -373,4 +381,21 @@ private func previewExtraControlToggle(isOn: Binding<Bool>) -> some View {
         previewControlBar(extraButton: showsExtraButton)
     }
     .ignoresSafeArea()
+}
+
+#Preview("Drop Target Contrast") {
+    HStack(spacing: 0) {
+        ForEach([Color.white, Color.gray, Color.black], id: \.self) { background in
+            DropTargetShadowShape()
+                .frame(width: 60, height: 180)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(background)
+        }
+        ZStack {
+            previewBackground()
+            DropTargetShadowShape()
+                .frame(width: 60, height: 180)
+        }
+    }
+    .frame(width: 360, height: 240)
 }
